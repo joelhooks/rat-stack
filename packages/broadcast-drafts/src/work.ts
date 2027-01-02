@@ -9,7 +9,7 @@ import {
 import type { Host } from "./host.ts";
 import { bounded } from "./limits.ts";
 import { current } from "./ports.ts";
-import { Actor, initial, problem, State } from "./values.ts";
+import { Actor, initial, problem, Refused, State } from "./values.ts";
 import type { ActorValue, AnswerValue } from "./values.ts";
 
 export const deferDelivery = Context.Reference<boolean>(
@@ -89,6 +89,7 @@ export const deliverNotices = Effect.fn("BroadcastDrafts.deliverNotices")(
                         revision,
                         version: versions.length,
                         prepared: stage.prepared,
+                        withdrawal: stage.withdrawal,
                         destination,
                         delivery:
                           "Delivery starts a few minutes after handover",
@@ -127,17 +128,49 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
     Effect.suspend(() => ports.sender.lookup(key, request.deadline))
   ).pipe(Effect.catchCause(() => Effect.succeed("silent" as const)));
 
-  const record = (result: AnswerValue, reason?: string) =>
-    host.submit(
-      app,
-      id,
-      new RecordHandover({
-        key,
-        lookupStarted,
-        answer: result,
-        ...(reason === undefined ? undefined : { reason }),
-      })
+  const record = Effect.fnUntraced(function* record(
+    result: AnswerValue,
+    reason?: string
+  ) {
+    const fields = { key, lookupStarted, answer: result };
+
+    const outcome = yield* Effect.result(
+      host.submit(
+        app,
+        id,
+        new RecordHandover(
+          reason === undefined ? fields : { ...fields, reason }
+        )
+      )
     );
+
+    if (Predicate.isTagged(outcome, "Failure")) {
+      const latest = yield* get(host, id);
+
+      if (
+        result === "accepted" &&
+        !(
+          Predicate.isTagged(latest.stage, "HandedOver") &&
+          latest.stage.request.key === key
+        )
+      ) {
+        return yield* new Refused({
+          current: latest.versions.length,
+          reason:
+            "The sender accepted a mail that could not be recorded. Check before approving again.",
+        });
+      }
+
+      if (
+        Predicate.isTagged(latest.stage, "HandingOver") &&
+        latest.stage.request.key === key
+      ) {
+        return yield* outcome.failure;
+      }
+    }
+
+    return outcome;
+  });
 
   if (answer !== "unknown" || lookupStarted > request.deadline) {
     yield* record(answer);
@@ -161,8 +194,20 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
     return;
   }
 
-  const live = yield* current(ports, id, request.mail);
-  const reason = yield* problem(request, live, yield* bounded(store.now));
+  const live = yield* Effect.result(current(ports, id, request.mail));
+
+  if (Predicate.isTagged(live, "Failure")) {
+    yield* record("silent", live.failure);
+
+    return;
+  }
+
+  const reason = yield* problem(
+    id,
+    request,
+    live.success,
+    yield* bounded(store.now)
+  );
 
   if (reason !== null) {
     yield* record("unknown", reason);
@@ -193,7 +238,23 @@ export const resume = Effect.fn("BroadcastDrafts.resume")(function* resume(
 });
 
 const advance = Effect.fnUntraced(function* advance(host: Host, id: string) {
-  const { stage, destination, versions } = yield* get(host, id);
+  const { stage, destination, versions, revision } = yield* get(host, id);
+
+  const superseded = Effect.fnUntraced(function* superseded(
+    task: ReturnType<Host["submit"]>
+  ) {
+    const outcome = yield* Effect.result(task);
+
+    if (
+      Predicate.isTagged(outcome, "Failure") &&
+      (yield* get(host, id)).revision === revision
+    ) {
+      return yield* outcome.failure;
+    }
+
+    return outcome;
+  });
+
   const newest = versions.at(-1);
 
   if (Predicate.isTagged(stage, "Preparing") && newest && destination) {
@@ -201,22 +262,26 @@ const advance = Effect.fnUntraced(function* advance(host: Host, id: string) {
       host.ports.checks.prepare(newest.text, destination)
     );
 
-    yield* host.submit(
-      app,
-      id,
-      new RecordChecks({
-        attempt: stage.attempt,
-        version: versions.length,
-        result,
-      })
-    );
+    yield* host
+      .submit(
+        app,
+        id,
+        new RecordChecks({
+          attempt: stage.attempt,
+          version: versions.length,
+          result,
+        })
+      )
+      .pipe(superseded);
   }
 
   if (
     Predicate.isTagged(stage, "Approved") &&
     stage.approval.due <= (yield* bounded(host.store.now))
   ) {
-    yield* host.submit(app, id, new HandOver({ key: stage.approval.key }));
+    yield* host
+      .submit(app, id, new HandOver({ key: stage.approval.key }))
+      .pipe(superseded);
   }
 
   yield* resume(host, id);

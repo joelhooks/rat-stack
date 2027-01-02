@@ -14,6 +14,7 @@ const memory: OpenSender = Effect.fnUntraced(function* memory({
 }) {
   const gate = yield* Semaphore.make(1);
   const accepted: string[] = [];
+  const received = new Set<string>();
 
   const decisions = new Map<
     string,
@@ -24,10 +25,17 @@ const memory: OpenSender = Effect.fnUntraced(function* memory({
     accepted: Effect.sync(() => [...accepted]),
     sender: {
       lookup: (key) =>
-        Effect.sync(() => decisions.get(key)?.answer ?? "unknown"),
+        Effect.sync(
+          () =>
+            decisions.get(key)?.answer ??
+            (received.has(key) ? "silent" : "unknown")
+        ),
       offer: (request) =>
         Effect.andThen(
-          beforeLock,
+          Effect.andThen(
+            Effect.sync(() => received.add(request.key)),
+            beforeLock
+          ),
           gate.withPermits(1)(
             Effect.gen(function* decide() {
               const old = decisions.get(request.key);

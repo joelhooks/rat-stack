@@ -1,4 +1,13 @@
-import { Cause, Exit, Effect, Predicate, Record, Schema as S } from "effect";
+import {
+  Cause,
+  Exit,
+  Effect,
+  Predicate,
+  Record,
+  Deferred,
+  Fiber,
+  Schema as S,
+} from "effect";
 import type { Scope } from "effect";
 
 import {
@@ -27,10 +36,12 @@ import {
 } from "./values.ts";
 import type {
   AnswerValue,
+  DestinationValue,
   MailValue,
   NoticeValue,
   RequestValue,
   TextValue,
+  WithdrawalValue,
 } from "./values.ts";
 import { deliverNotices, resume, sweep, wake } from "./work.ts";
 
@@ -93,6 +104,12 @@ const rendered = (input: TextValue): MailValue => ({
 
 const same = S.toEquivalence(Request);
 
+const takeBack = ({
+  revision,
+  checksum,
+}: Pick<RequestValue, "revision" | "checksum">) =>
+  new TakeBackApproval({ revision, checksum });
+
 const id = "sample";
 
 const edit = new EditDraft({
@@ -111,6 +128,8 @@ const fail = (port: string) => Effect.die(new Error(`Unavailable: ${port}`));
 
 interface Hooks {
   beforeList?: Effect.Effect<void>;
+  inCheck?: Effect.Effect<void>;
+  afterOffer?: Effect.Effect<void>;
 }
 
 const probe = S.TaggedStruct("Rejected", { rejection: S.String });
@@ -125,17 +144,23 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
     [];
 
   const cards: number[] = [];
+  const cardDrafts = new Set<string>();
+  const targets: DestinationValue[] = [];
+  const withdrawals: (WithdrawalValue | null)[] = [];
+  const recipients: string[] = [];
   const delivered: number[] = [];
   const fallbacks: number[] = [];
   const faults = new Set<string>();
   const hooks: Hooks = {};
   const lookups: string[] = [];
+  const deadlines: number[] = [];
 
   const env = {
     time: 1_000_123,
     senderLag: 0,
     others: false,
     listReads: 0,
+    lastChannel: "",
     checks: 0,
     late: false,
     count: 15,
@@ -184,6 +209,7 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
   const ports: Ports = {
     approvers: Effect.fnUntraced(function* approvers(channel) {
       env.listReads += 1;
+      env.lastChannel = channel;
 
       if (hooks.beforeList) {
         yield* hooks.beforeList;
@@ -217,26 +243,32 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
               })
         ),
       current: (mail) =>
-        Effect.suspend(() => {
-          env.checks += 1;
+        Effect.andThen(
+          hooks.inCheck ?? Effect.void,
+          Effect.suspend(() => {
+            env.checks += 1;
 
-          return faults.has("current")
-            ? fail("current")
-            : Effect.succeed(
-                env.changed
-                  ? { ...mail, html: "New template" }
-                  : {
-                      ...mail,
-                      subject: faults.has("subject") ? "Other" : mail.subject,
-                      plain: faults.has("plain") ? "Other" : mail.plain,
-                    }
-              );
-        }),
+            return faults.has("current")
+              ? fail("current")
+              : Effect.succeed(
+                  env.changed
+                    ? { ...mail, html: "New template" }
+                    : {
+                        ...mail,
+                        subject: faults.has("subject") ? "Other" : mail.subject,
+                        plain: faults.has("plain") ? "Other" : mail.plain,
+                      }
+                );
+          })
+        ),
     },
     destination: () =>
       faults.has("destination")
         ? fail("destination")
-        : Effect.succeed({ destination: env.destination, count: env.count }),
+        : Effect.succeed({
+            destination: env.destination,
+            count: faults.has("invalid destination") ? -1 : env.count,
+          }),
     approval: {
       ask: (card) =>
         Effect.sync(() => {
@@ -248,7 +280,10 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
             card.prepared.count === 15 || card.prepared.count === env.count,
             "incorrect card count"
           );
+          withdrawals.push(card.withdrawal);
+          targets.push(card.destination);
           cards.push(card.revision);
+          cardDrafts.add(card.id);
         }),
       notify: (draft, seq, notice) =>
         Effect.sync(() => {
@@ -256,6 +291,11 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
             throw new Error("Delivery failed");
           }
 
+          if (faults.has("missing fallback")) {
+            return "delivered" as const;
+          }
+
+          recipients.push(draft);
           notices.push(notice);
           delivered.push(seq);
 
@@ -278,6 +318,7 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
           }
 
           lookups.push(key);
+          deadlines.push(deadline);
           env.time += env.lookupDelay;
 
           if (env.silent) {
@@ -287,7 +328,7 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
           return !env.stale && sent.has(key) ? "accepted" : "unknown";
         }),
       offer: (request) =>
-        Effect.sync(() => {
+        Effect.sync((): Exclude<AnswerValue, "unknown"> => {
           if (faults.has("offer")) {
             throw new Error("Lost offer");
           }
@@ -305,7 +346,7 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
           accept(request);
 
           return env.lost ? "silent" : "accepted";
-        }),
+        }).pipe(Effect.tap(() => hooks.afterOffer ?? Effect.void)),
     },
   };
 
@@ -313,13 +354,15 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
   const query = yield* a.read(reader);
   const read = query.GetDraft({ id });
 
-  const start = Effect.gen(function* start() {
-    yield* a.submit(writer, id, new CreateDraft({ text }), "create");
-    yield* a.submit(app, id, new SetDestination({ destination }));
-    yield* a.submit(writer, id, new Prepare({ version: 1 }));
+  const prepare = Effect.fnUntraced(function* prepare(draft: string) {
+    yield* a.submit(writer, draft, new CreateDraft({ text }), "create");
+    yield* a.submit(app, draft, new SetDestination({ destination }));
+    yield* a.submit(writer, draft, new Prepare({ version: 1 }));
   });
 
-  const card = Effect.fnUntraced(function* card(due: number | null) {
+  const start = prepare(id);
+
+  const card = Effect.fnUntraced(function* card(due: number = env.time) {
     const { stage, revision, versions } = yield* read;
 
     if (!Predicate.isTagged(stage, "Ready")) {
@@ -365,13 +408,13 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
       due,
       click,
       claim: new HandOver({ key }),
-      undo: new TakeBackApproval({ key }),
+      undo: takeBack(click),
     };
   });
 
   const lock = Effect.gen(function* lock() {
     yield* ready;
-    yield* a.submit(person, id, yield* card(null), "now");
+    yield* a.submit(person, id, yield* card(), "now");
     verify(
       Predicate.isTagged((yield* read).stage, "HandingOver"),
       "now was not claimed atomically"
@@ -387,15 +430,21 @@ const fixture = Effect.fnUntraced(function* fixture<E, R>(
     delivered,
     fallbacks,
     cards,
+    cardDrafts,
+    targets,
+    withdrawals,
+    recipients,
     faults,
     hooks,
     accept,
     offers,
     lookups,
+    deadlines,
     sent,
     notices,
     card,
     start,
+    prepare,
     ready,
     schedule,
     lock,
@@ -496,6 +545,7 @@ const history = Effect.fnUntraced(function* history(
   let version = 1;
   let draft = text;
   let key: string | null = first.key;
+  let { undo } = first;
   let { due } = first;
 
   for (const step of steps) {
@@ -504,12 +554,7 @@ const history = Effect.fnUntraced(function* history(
         continue;
       }
 
-      yield* a.submit(
-        person,
-        id,
-        new TakeBackApproval({ key }),
-        `withdraw-${key}`
-      );
+      yield* a.submit(person, id, undo, `withdraw-${key}`);
     } else if (step.action === "edit") {
       draft = { ...text, body: `Revision ${version + 1}` };
       yield* b.submit(
@@ -555,6 +600,7 @@ const history = Effect.fnUntraced(function* history(
     }
 
     ({ key } = stage.approval);
+    undo = takeBack(stage.approval);
   }
 
   env.time = due - 1;
@@ -608,6 +654,433 @@ const senderDown = (port: string) =>
   });
 
 const cases = {
+  "last millisecond checks the live mail before a claim": Effect.fnUntraced(
+    function* boundary({ a, env, ready, card, offers }) {
+      yield* ready;
+      const click = yield* card();
+      env.time += tolerance;
+      const result = yield* a.submit(person, id, click, "last");
+      verify(result.reply.phase === "HandingOver", "inclusive click deadline");
+      yield* sweep(a);
+      verify(offers.length === 1, "inclusive offer deadline");
+    }
+  ),
+  "approval at the deadline still needs checks": Effect.fnUntraced(
+    function* lastClaim({ env, a, schedule, read }) {
+      const { due, claim } = yield* schedule;
+      env.time = due + tolerance;
+      yield* a.submit(app, id, claim);
+      verify(
+        Predicate.isTagged((yield* read).stage, "HandingOver"),
+        "unchecked deadline claim"
+      );
+    }
+  ),
+  "another listed person can retire a scheduled card": Effect.fnUntraced(
+    function* alternate({ a, schedule, env, notices }) {
+      const { undo } = yield* schedule;
+      env.others = true;
+      yield* a.submit({ ...person, id: "alternate" }, id, undo, "withdraw");
+      verify(
+        notices.length === 1 && notices[0]?.by === "alternate",
+        "wrong person on withdrawal"
+      );
+    }
+  ),
+  "old click preserves the card and replays its refusal": Effect.fnUntraced(
+    function* oldClick({ a, b, ready, env, read, card, targets }) {
+      yield* ready;
+      const click = yield* card();
+      verify(
+        targets[0] !== undefined && sameTarget(targets[0], destination),
+        "wrong card destination"
+      );
+      yield* Effect.flip(a.submit(person, id, { ...click, due: null }, "null"));
+      env.time += tolerance + 1;
+      const late = yield* Effect.flip(a.submit(person, id, click, "late"));
+      verify(
+        late.reason.includes("too old") &&
+          (yield* read).revision === click.revision,
+        "late click consumed card"
+      );
+      const fresh = { ...click, due: env.time };
+      const answer = yield* b.submit(person, id, fresh, "fresh");
+      verify(
+        answer.reply.phase === "HandingOver" &&
+          "due" in answer.reply &&
+          answer.reply.due === env.time,
+        "missing click time"
+      );
+      const replay = yield* Effect.flip(b.submit(person, id, click, "late"));
+      verify(replay.reason === late.reason, "late refusal not stored");
+    }
+  ),
+  "take back before click and protect a newer card": Effect.fnUntraced(
+    function* beforeClick({
+      a,
+      b,
+      ready,
+      env,
+      card,
+      read,
+      notices,
+      offers,
+      withdrawals,
+    }) {
+      yield* ready;
+      const click = yield* card(env.time + 1);
+      const undo = takeBack(click);
+      const other = { ...person, channel: "second" };
+      const answer = yield* a.submit(other, id, undo, "cancel");
+      verify(
+        answer.reply.phase === "Ready" &&
+          answer.reply.revision === click.revision + 1 &&
+          notices[0]?.by === person.id &&
+          notices[0]?.channel === "second" &&
+          env.lastChannel === "second" &&
+          withdrawals[0] === null &&
+          withdrawals[1]?.by === other.id &&
+          withdrawals[1].at === env.time,
+        "current card not taken back"
+      );
+      yield* Effect.flip(b.submit(person, id, click, "late"));
+      const stale = yield* b.submit(person, id, undo, "stale");
+      verify(
+        "message" in stale.reply &&
+          stale.reply.message === "Nothing from this card will go out.",
+        "stale card"
+      );
+      const fresh = yield* card(click.due);
+      const approved = yield* a.submit(person, id, fresh, "fresh");
+      verify(
+        "due" in approved.reply &&
+          approved.reply.due === click.due &&
+          approved.reply.phase === "Approved",
+        "scheduled time missing"
+      );
+
+      const newer = Effect.fnUntraced(function* newer(commandId: string) {
+        const result = yield* a.submit(person, id, undo, commandId);
+        verify(
+          "message" in result.reply &&
+            result.reply.message.includes("newer card"),
+          "newer mail hidden"
+        );
+      });
+
+      yield* newer("approved");
+      env.time = click.due;
+      const { stage } = yield* read;
+
+      if (!Predicate.isTagged(stage, "Approved")) {
+        throw new Error("Expected scheduled mail");
+      }
+
+      yield* b.submit(app, id, new HandOver({ key: stage.approval.key }));
+      yield* newer("locked");
+      verify(
+        (yield* Effect.flip(
+          a.submit(person, id, takeBack(fresh), "stop")
+        )).reason.includes("Locked"),
+        "claimed mail reported stopped"
+      );
+      yield* sweep(a);
+      const older = yield* a.submit(person, id, undo, "delivered");
+      verify(
+        "message" in older.reply &&
+          older.reply.message.includes("newer mail was handed over"),
+        "newer handover hidden"
+      );
+      verify(
+        (yield* Effect.flip(
+          a.submit(person, id, takeBack(fresh), "again")
+        )).reason.includes("handed over") &&
+          offers.length === 1 &&
+          notices.length === 1,
+        "handed over mail reported stopped"
+      );
+    }
+  ),
+  "unknown click outcome during list outage": Effect.fnUntraced(
+    function* unknownClick({ a, b, card, ready, faults, env }) {
+      yield* ready;
+      const click = yield* card(env.time + 10);
+      faults.add("list");
+      verify(
+        (yield* Effect.flip(
+          a.submit(person, id, click, "click")
+        )).reason.includes("try again"),
+        "first click outage"
+      );
+      faults.clear();
+      yield* b.submit(person, id, click, "click");
+      faults.add("list");
+      verify(
+        (yield* Effect.flip(
+          a.submit(person, id, click, "click")
+        )).reason.includes("may already count"),
+        "unclear replay"
+      );
+      faults.clear();
+      env.listed = false;
+      yield* Effect.flip(a.submit(person, id, click, "click"));
+    }
+  ),
+  "offer rechecks the approving channel": Effect.fnUntraced(function* channel({
+    a,
+    ready,
+    card,
+    env,
+    offers,
+  }) {
+    yield* ready;
+    yield* a.submit(
+      { ...person, channel: "second" },
+      id,
+      yield* card(),
+      "sign"
+    );
+    env.lastChannel = "";
+    yield* resume(a, id);
+    verify(
+      env.lastChannel === "second" && offers.length === 1,
+      "wrong offer channel"
+    );
+  }),
+  "locked checks notify once per reason": Effect.fnUntraced(
+    function* alternating({ a, lock, notices, offers, faults }) {
+      yield* lock;
+
+      for (const fault of [
+        "current",
+        "invalid destination",
+        "current",
+        "destination",
+      ]) {
+        faults.clear();
+        faults.add(fault);
+        verify(
+          (yield* sweep(a)).every(Exit.isSuccess),
+          "unusable destination failed sweep"
+        );
+      }
+
+      verify(
+        offers.length === 0 &&
+          notices.length === 2 &&
+          notices[0]?.reason === "Mail check unavailable" &&
+          notices[1]?.reason === "Destination unavailable",
+        "lost or repeated check failure"
+      );
+    }
+  ),
+  "missing fallback stays pending": Effect.fnUntraced(
+    function* missingFallback({ a, b, env, schedule, faults, fallbacks }) {
+      const { due } = yield* schedule;
+      env.listed = false;
+      env.time = due;
+      faults.add("missing fallback");
+      verify(
+        (yield* sweep(a)).some(Exit.isFailure) &&
+          (yield* b.store.pending).length > 0,
+        "missing fallback acknowledged"
+      );
+      faults.clear();
+      yield* sweep(b);
+      verify(fallbacks.length === 1, "fallback not retried");
+    }
+  ),
+  "same notice sequence on byte-distinct draft IDs": Effect.fnUntraced(
+    function* twoNotices({ a, b, prepare, faults, query, recipients }) {
+      const ids = ["Lake", "lake", "Lake "];
+
+      for (const name of ids) {
+        yield* prepare(name);
+      }
+
+      yield* sweep(a);
+      faults.add("notify");
+
+      for (const name of ids) {
+        const { stage, revision } = yield* query.GetDraft({ id: name });
+
+        if (!Predicate.isTagged(stage, "Ready")) {
+          throw new Error("Expected ready");
+        }
+
+        yield* a.submit(
+          person,
+          name,
+          new TakeBackApproval({ revision, checksum: stage.prepared.checksum }),
+          "stop"
+        );
+      }
+
+      const rows = yield* b.store.pending;
+      verify(
+        rows.length === ids.length &&
+          rows.every(
+            (row) => row.event.envelope.seq === rows[0]?.event.envelope.seq
+          ),
+        "overlapping notices lost"
+      );
+      faults.clear();
+      yield* deliverNotices(a, "Lake");
+      const pending = yield* b.store.pending;
+      verify(
+        pending.length === 2 &&
+          pending.some((row) => row.id === "Lake ") &&
+          pending.some((row) => row.id === "lake"),
+        "acknowledged another draft"
+      );
+      yield* deliverNotices(b);
+      verify(
+        recipients.length === ids.length &&
+          ids.every((name) => recipients.includes(name)),
+        "notice lost"
+      );
+    }
+  ),
+  "sweep beyond one batch": Effect.fnUntraced(function* batch({
+    a,
+    prepare,
+    query,
+    cardDrafts,
+  }) {
+    const ids = Array.from({ length: 51 }, (_, i) => `draft-${i}`);
+
+    for (const name of ids) {
+      yield* prepare(name);
+    }
+
+    yield* sweep(a);
+
+    for (const name of ids) {
+      verify(
+        Predicate.isTagged(
+          (yield* query.GetDraft({ id: name })).stage,
+          "Ready"
+        ),
+        "preparation starved"
+      );
+      verify(cardDrafts.has(name), "card lost at a shared revision");
+    }
+  }),
+  "withdrawal during a slow claim": Effect.fnUntraced(function* slowClaim({
+    a,
+    b,
+    schedule,
+    hooks,
+    env,
+    offers,
+  }) {
+    const { claim, undo, due } = yield* schedule;
+    env.time = due;
+    const checking = yield* Deferred.make<boolean>();
+    hooks.inCheck = Deferred.succeed(checking, true).pipe(
+      Effect.asVoid,
+      Effect.andThen(Effect.delay(Effect.void, 120))
+    );
+
+    const task = yield* a
+      .submit(app, id, claim)
+      .pipe(
+        Effect.result,
+        Effect.ensuring(Deferred.succeed(checking, false)),
+        Effect.forkChild
+      );
+
+    verify(
+      yield* Deferred.await(checking),
+      "claim ended before reaching the live check"
+    );
+
+    const withdrawal = yield* Effect.result(
+      b.submit(person, id, undo, "during")
+    );
+
+    const result = yield* Fiber.join(task);
+    delete hooks.inCheck;
+    yield* sweep(a);
+    verify(
+      Predicate.isTagged(withdrawal, "Success")
+        ? offers.length === 0
+        : Predicate.isTagged(result, "Success") && offers.length === 1,
+      "withdrawn mail offered"
+    );
+  }),
+  "refused claim fails the sweep": Effect.fnUntraced(function* refusedClaim({
+    a,
+    schedule,
+    env,
+    read,
+  }) {
+    const { due } = yield* schedule;
+    env.time = due;
+
+    const exits = yield* sweep({
+      ...a,
+      submit: (actor, draft, raw, commandId) =>
+        Effect.suspend(() => {
+          env.time = due - 1;
+
+          return a.submit(actor, draft, raw, commandId);
+        }),
+    });
+
+    verify(
+      exits.some(Exit.isFailure) &&
+        Predicate.isTagged((yield* read).stage, "Approved"),
+      "refused claim hidden"
+    );
+  }),
+  "late acceptance after release fails the sweep": Effect.fnUntraced(
+    function* lateAcceptance({ a, b, lock, hooks, env, read, sent }) {
+      yield* lock;
+      const { stage } = yield* read;
+
+      if (!Predicate.isTagged(stage, "HandingOver")) {
+        throw new Error("Expected claim");
+      }
+
+      const { key } = stage.request;
+      hooks.afterOffer = b
+        .submit(
+          app,
+          id,
+          new RecordHandover({
+            key,
+            lookupStarted: env.time,
+            answer: "refused",
+          })
+        )
+        .pipe(Effect.orDie, Effect.asVoid);
+      const exits = yield* sweep(a);
+      verify(
+        sent.has(key) &&
+          Predicate.isTagged((yield* read).stage, "Ready") &&
+          exits.some(Exit.isFailure),
+        "late acceptance hidden"
+      );
+    }
+  ),
+  "same destination and competing sweeps": Effect.fnUntraced(
+    function* competing({ a, b, schedule, env, offers }) {
+      const { due } = yield* schedule;
+      yield* b.submit(app, id, new SetDestination({ destination }));
+      env.time = due;
+
+      const passes = yield* Effect.all([sweep(a), sweep(b)], {
+        concurrency: 2,
+      });
+
+      verify(
+        offers.length > 0 && passes.flat().every(Exit.isSuccess),
+        "rival worker failed or approval lost"
+      );
+    }
+  ),
+
   "reads require a valid caller": Effect.fnUntraced(function* reads({
     a,
     ready,
@@ -627,18 +1100,116 @@ const cases = {
       "missing caller on list"
     );
   }),
+  "unknown cards never promise a stop": Effect.fnUntraced(function* unknown({
+    a,
+    b,
+    ready,
+    card,
+    read,
+    query,
+    prepare,
+    env,
+    notices,
+  }) {
+    yield* ready;
+    const click = yield* card(env.time + 1000);
+    const undo = takeBack(click);
+
+    const refuseUnknown = Effect.fnUntraced(function* refuseUnknown(
+      name: string,
+      revision: number,
+      checksum: string,
+      key: string
+    ) {
+      const refusal = yield* Effect.flip(
+        b.submit(
+          person,
+          name,
+          new TakeBackApproval({ revision, checksum }),
+          key
+        )
+      );
+
+      verify(
+        refusal.reason === "This draft never had that card; check the draft.",
+        "unknown card reassured"
+      );
+    });
+
+    yield* refuseUnknown("absent", undo.revision, undo.checksum, "missing");
+    yield* refuseUnknown(id, undo.revision + 1, undo.checksum, "future");
+    yield* refuseUnknown(id, undo.revision, "wrong", "wrong");
+    yield* prepare("other");
+    yield* sweep(b);
+    const other = yield* query.GetDraft({ id: "other" });
+    verify(
+      other.revision === click.revision &&
+        Predicate.isTagged(other.stage, "Ready"),
+      "expected same revision"
+    );
+    yield* a.submit(person, id, click, "right");
+    yield* refuseUnknown("other", undo.revision, undo.checksum, "misdirected");
+    yield* Effect.flip(b.submit(person, "other", click, "foreign"));
+    const original = yield* read;
+    verify(
+      original.revision === click.revision + 1 &&
+        Predicate.isTagged(original.stage, "Approved") &&
+        (yield* query.GetDraft({ id: "other" })).revision === other.revision &&
+        notices.length === 0,
+      "foreign card changed a draft"
+    );
+  }),
+  "discard stops a scheduled mail without a list": Effect.fnUntraced(
+    function* withoutList({ a, b, schedule, env, faults, read, offers }) {
+      const { undo, due } = yield* schedule;
+      faults.add("list");
+      const { reason } = yield* Effect.flip(a.submit(person, id, undo, "stop"));
+      verify(
+        reason.includes("not stopped") &&
+          reason.includes("Try again") &&
+          reason.includes("discard") &&
+          Predicate.isTagged((yield* read).stage, "Approved"),
+        "list outage hid the way to stop"
+      );
+      yield* b.submit(
+        person,
+        id,
+        new Discard({ version: 1, endsApproval: true })
+      );
+      faults.clear();
+      env.time = due;
+      yield* sweep(a);
+      verify(
+        Predicate.isTagged((yield* read).stage, "Discarded") && !offers.length,
+        "discard needed list"
+      );
+    }
+  ),
   "stale keys and early claims": Effect.fnUntraced(function* keys({
     a,
     b,
     read,
     env,
-    schedule,
+    ready,
+    card,
   }) {
-    const { claim, undo, due } = yield* schedule;
+    yield* ready;
+    const old = takeBack(yield* card());
+    yield* a.submit(person, id, old, "retire");
+    const due = env.time + 1000;
+    const click = yield* card(due);
+    const undo = takeBack(click);
+    yield* a.submit(person, id, click, "approve");
+    const { stage } = yield* read;
+
+    if (!Predicate.isTagged(stage, "Approved")) {
+      throw new Error("Expected approval");
+    }
+
+    const claim = new HandOver({ key: stage.approval.key });
     yield* Effect.flip(a.submit(app, id, claim));
-    yield* Effect.flip(
-      a.submit(person, id, { ...undo, key: "older" }, "withdraw-old")
-    );
+    const stale = yield* a.submit(person, id, old, "withdraw-old");
+    verify(stale.reply.phase === "Approved", "stale withdrawal");
     yield* Effect.flip(
       a.submit({ ...person, channel: "second" }, id, undo, "other-channel")
     );
@@ -715,7 +1286,8 @@ const cases = {
       !offers.length &&
         Predicate.isTagged((yield* read).stage, "Ready") &&
         notices.length === 1 &&
-        notices[0]?.recipients.join(",") === "alternate" &&
+        notices[0]?.reason === "Approver removed" &&
+        notices[0].recipients.join(",") === "alternate" &&
         notices[0].channel === person.channel,
       "revoked before claim"
     );
@@ -827,6 +1399,11 @@ const cases = {
         env.listReads === before + 1,
       "discard required list outside delivery"
     );
+    verify(
+      (yield* a.store.history(id)).length === (yield* read).revision,
+      "discard lost history"
+    );
+    yield* a.submit(writer, id, new CreateDraft({ text }), "create");
   }),
   "slow clock acceptance after expiry": Effect.fnUntraced(function* lag({
     a,
@@ -899,7 +1476,7 @@ const cases = {
             lookupStarted: null,
           })
         );
-        yield* b.submit(person, id, yield* card(null), "replace");
+        yield* b.submit(person, id, yield* card(), "replace");
       }).pipe(Effect.orDie);
     });
     yield* resume(a, id);
@@ -931,7 +1508,7 @@ const cases = {
     card,
   }) {
     yield* ready;
-    const click = yield* card(null);
+    const click = yield* card();
 
     const actorCases = [
       reader,
@@ -948,7 +1525,7 @@ const cases = {
       [new Discard({ version: 1 }), "write"],
       [new Restore({ version: 1 }), "write"],
       [click, "approve"],
-      [new TakeBackApproval({ key: "old" }), "approve"],
+      [takeBack(click), "approve"],
       [new SetDestination({ destination }), "app"],
       [
         new RecordChecks({
@@ -1001,7 +1578,7 @@ const cases = {
     const agent = yield* a.agent(writer);
     const approval = yield* a.approval(person);
     const worker = yield* a.app(app);
-    const { version, revision, due, checksum, zone } = yield* card(null);
+    const { version, revision, due, checksum, zone } = yield* card();
     const field = "misspelledOption73";
     const extra = { [field]: true };
 
@@ -1073,13 +1650,14 @@ const cases = {
       throw new Error("Expected approval");
     }
 
-    yield* Effect.flip(
-      a.submit(person, id, new TakeBackApproval({ key: stage.approval.key }))
-    );
+    yield* Effect.flip(a.submit(person, id, takeBack(stage.approval)));
     verify(
       Exit.isFailure(
         yield* Effect.exit(
-          api.TakeBackApproval(id, { key: stage.approval.key })
+          api.TakeBackApproval(id, {
+            revision: click.revision,
+            checksum: click.checksum,
+          })
         )
       ),
       "withdrawal without id"
@@ -1092,12 +1670,22 @@ const cases = {
     const rich = {
       ...text,
       subject: "Blåbær 🫐",
-      body: 'Été\n"雨" 🌧️\n'.repeat(9000),
+      body: 'Été\r\n"雨" 🌧️\n'.repeat(9000),
     };
 
-    yield* a.submit(writer, "Lake", new CreateDraft({ text: rich }), "Write");
+    const largeDraft = new CreateDraft({ text: rich });
+    yield* Effect.flip(a.submit(writer, "Lake", largeDraft, ""));
+    yield* a.submit(writer, "Lake", largeDraft, "Write");
+    yield* b.submit(writer, "Lake", largeDraft, "Write");
+    yield* b.submit(writer, "LakeW", new CreateDraft({ text }), "rite");
     yield* b.submit(writer, "lake", new CreateDraft({ text }), "Write");
-    yield* b.submit(writer, "Lake", edit, "write");
+    yield* b.submit(writer, "Lake", edit, "Write ");
+    yield* a.submit(
+      writer,
+      "Lake",
+      new EditDraft({ text, version: 2 }),
+      "write"
+    );
     const remote = yield* b.read(reader);
 
     const { text: saved } = yield* remote.GetVersion({
@@ -1208,7 +1796,7 @@ const cases = {
     yield* ready;
     env.count = 21;
     faults.add("notify");
-    const answer = yield* a.submit(person, id, yield* card(null), "now");
+    const answer = yield* a.submit(person, id, yield* card(), "now");
     verify(answer.reply.phase === "Ready", "immediate rejection phase");
     const events = yield* b.store.history(id);
     const pending = yield* b.store.pending;
@@ -1232,23 +1820,24 @@ const cases = {
       const answer = yield* a.submit(person, id, undo, "undo");
       verify(answer.reply.phase === "Ready", "failed notify changed answer");
       env.count = 3;
-      yield* b.submit(person, id, yield* card(null), "instant");
+      yield* b.submit(person, id, yield* card(), "instant");
+      yield* b.submit(person, id, yield* card(), "again");
       const pending = yield* a.store.pending;
       verify(
-        pending.map((row) => row.event.envelope.seq).join(",") === "6,7,8",
+        pending.map((row) => row.event.envelope.seq).join(",") === "6,7,8,9,10",
         "unordered or lost pending events"
       );
       yield* b.store.acknowledge(id, 7);
       verify(
         (yield* a.store.pending)
           .map((row) => row.event.envelope.seq)
-          .join(",") === "6,8",
+          .join(",") === "6,8,9,10",
         "acknowledgement lost other rows"
       );
       faults.clear();
       yield* deliverNotices(b);
-      verify(delivered.join(",") === "6,8", "lost notice on retry");
-      verify(cards.join(",") === "4,8", "obsolete release sent a card");
+      verify(delivered.join(",") === "6,8,10", "lost notice on retry");
+      verify(cards.join(",") === "4,10", "obsolete release sent a card");
     }
   ),
   "outdated card and failed ask": Effect.fnUntraced(function* staleCard({
@@ -1272,7 +1861,7 @@ const cases = {
     function* projected({ a, b, ready, card, query, offers }) {
       yield* ready;
       const approver = yield* a.approval(person);
-      const { version, revision, checksum, due, zone } = yield* card(null);
+      const { version, revision, checksum, due, zone } = yield* card();
       yield* approver.Approve(
         id,
         { version, revision, checksum, due, zone },
@@ -1369,7 +1958,7 @@ const cases = {
     read,
   }) {
     yield* ready;
-    const click = yield* card(null);
+    const click = yield* card();
     yield* Effect.flip(
       a.submit(person, id, { ...click, checksum: "different" }, "wrong")
     );
@@ -1390,7 +1979,7 @@ const cases = {
     offers,
   }) {
     yield* ready;
-    const click = yield* card(null);
+    const click = yield* card();
     yield* race(
       a.submit(person, id, click, "left"),
       b.submit(person, id, click, "right")
@@ -1410,7 +1999,7 @@ const cases = {
     const { key, undo, click } = yield* schedule;
     yield* b.submit(person, id, undo, "withdraw");
     yield* Effect.flip(a.submit(person, id, click, "stale"));
-    yield* a.submit(person, id, yield* card(null), "now");
+    yield* a.submit(person, id, yield* card(), "now");
     yield* sweep(b);
     verify(only(offers).key !== key && sent.size === 1, "new approval key");
   }),
@@ -1533,9 +2122,11 @@ const cases = {
     schedule,
     offers,
     lookups,
+    deadlines,
     read,
   }) {
     const { key, due, click } = yield* schedule;
+    const { reads } = env;
     env.source = "changed";
     yield* sweep(a);
     verify(!offers.length, "early handover");
@@ -1543,7 +2134,8 @@ const cases = {
     yield* sweep(a);
     const r = only(offers);
     verify(
-      env.reads === 1 &&
+      env.reads === reads &&
+        reads > 0 &&
         r.mail.html === rendered(text).html &&
         r.mail.plain === text.body &&
         r.destination.reference === destination.reference &&
@@ -1552,7 +2144,8 @@ const cases = {
         r.due === due &&
         r.deadline === due + tolerance &&
         key === r.key &&
-        lookups[0] === key,
+        lookups[0] === key &&
+        deadlines[0] === r.deadline,
       "approved snapshot"
     );
     verify((yield* read).versions[0]?.source === "source-1", "source link");
@@ -1626,7 +2219,7 @@ const cases = {
     card,
   }) {
     yield* ready;
-    const click = yield* card(null);
+    const click = yield* card();
     const agent = yield* a.agent(writer);
 
     for (const api of [ReadApi, AgentApi]) {
@@ -1771,7 +2364,7 @@ const cases = {
       "refused"
     );
     env.refuse = false;
-    yield* a.submit(person, id, yield* card(null), "again");
+    yield* a.submit(person, id, yield* card(), "again");
     yield* sweep(a);
     verify(
       offers[0]?.key !== offers[1]?.key && sent.size === 1,
